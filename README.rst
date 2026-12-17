@@ -68,8 +68,8 @@ follow, and gives code examples that are type-checked against this SDK version.
 
 The skill for this version is available:
 
-- online, as plain Markdown for agents: https://raw.githubusercontent.com/Online-Payments/sdk-python3/12.0.0/onlinepayments/sdk/skills/online-payments/SKILL.md
-- online, on GitHub: https://github.com/Online-Payments/sdk-python3/blob/12.0.0/onlinepayments/sdk/skills/online-payments/SKILL.md
+- online, as plain Markdown for agents: https://raw.githubusercontent.com/Online-Payments/sdk-python3/12.0.1/onlinepayments/sdk/skills/online-payments/SKILL.md
+- online, on GitHub: https://github.com/Online-Payments/sdk-python3/blob/12.0.1/onlinepayments/sdk/skills/online-payments/SKILL.md
 - in the installed package: ``onlinepayments/sdk/skills/online-payments/`` in your ``site-packages`` folder, e.g.
   ``.venv/lib/python3.12/site-packages/onlinepayments/sdk/skills/online-payments/`` (``.venv\Lib\site-packages\...`` on Windows). This command prints
   the folder:
@@ -86,7 +86,7 @@ To make your agent use it, add this to the ``AGENTS.md`` or ``CLAUDE.md`` file o
 
    For the Online Payments integration (onlinepayments-sdk-python3), read and follow the agent skill
    onlinepayments/sdk/skills/online-payments/SKILL.md in the site-packages folder of the project's environment
-   (online: https://raw.githubusercontent.com/Online-Payments/sdk-python3/12.0.0/onlinepayments/sdk/skills/online-payments/SKILL.md)
+   (online: https://raw.githubusercontent.com/Online-Payments/sdk-python3/12.0.1/onlinepayments/sdk/skills/online-payments/SKILL.md)
    Use the code shown in the skill; do not write SDK calls from memory.
 
 Agents that support the Agent Skills format can also load the folder directly, for example by copying

@@ -2,15 +2,26 @@ import hashlib
 import hmac
 from base64 import b64encode
 from operator import attrgetter
-from re import sub
+from re import compile as re_compile, sub
 from collections.abc import Sequence
-from urllib.parse import ParseResult
+from urllib.parse import ParseResult, unquote
 
 from .authenticator import Authenticator
 
 from onlinepayments.sdk.authentication.authorization_type import AuthorizationType
 from onlinepayments.sdk.communicator_configuration import CommunicatorConfiguration
 from onlinepayments.sdk.communication.request_header import RequestHeader
+
+_ENCODED_SLASH = re_compile(r"(%2[Ff])")
+
+
+def _canonicalize_component(raw: str) -> str:
+    """
+    Percent-decodes (once) a raw path or query, the way the platform does before verifying the signature.
+    An encoded forward slash (%2F or %2f) stays encoded and '+' is not treated as a space.
+    """
+    parts = _ENCODED_SLASH.split(raw)  # the odd indices are the encoded slashes
+    return "".join(part if index % 2 else unquote(part) for index, part in enumerate(parts))
 
 
 class V1HmacAuthenticator(Authenticator):
@@ -97,12 +108,13 @@ class V1HmacAuthenticator(Authenticator):
     def __to_canonicalized_resource(resource_uri):
         """
         Returns the URI path without the HTTP method and including all
-        query parameters, encoded as they are sent.
+        query parameters. Both are percent-decoded once, except for encoded forward slashes (%2F),
+        which stay encoded. This matches how the platform calculates the signature.
         """
         string = ""
-        string += resource_uri.path
+        string += _canonicalize_component(resource_uri.path)
         if resource_uri.query:
-            string += "?" + resource_uri.query
+            string += "?" + _canonicalize_component(resource_uri.query)
         return str(string)
 
     @staticmethod

@@ -1,9 +1,12 @@
 import unittest
 import urllib.parse
 import uuid
+from unittest.mock import MagicMock
 
 from tests.unit.test_factory import PROPERTIES_URI
 
+from onlinepayments.sdk.communicator import Communicator
+from onlinepayments.sdk.communication.request_param import RequestParam
 from onlinepayments.sdk.factory import Factory
 from onlinepayments.sdk.authentication.authorization_type import AuthorizationType
 from onlinepayments.sdk.authentication.v1hmac_authenticator import V1HmacAuthenticator
@@ -198,7 +201,7 @@ class V1HmacAuthenticatorTest(unittest.TestCase):
         expected_end = "x-gcs-clientmetainfo:{\"aap\",\"noot\"}\n" \
                        "x-gcs-servermetainfo:{\"platformIdentifier\":\"Windows 10/10.0.18362 Python/3.8.5 (CPython; MSC v.1916 32 bit (Intel))\"," \
                        "\"sdkIdentifier\":\"OnlinePaymentsPython3ServerSDK/v1.0.0\"}\n" \
-                       "/v2/1/products%20bla?aap=noot&mies=geen%20noot\n"
+                       "/v2/1/products bla?aap=noot&mies=geen noot\n"
 
         url = urllib.parse.urlparse("http://localhost:8080/v2/1/products%20bla?aap=noot&mies=geen%20noot")
         data_to_sign = self.authenticator.to_data_to_sign("POST", url, http_headers)
@@ -215,7 +218,7 @@ class V1HmacAuthenticatorTest(unittest.TestCase):
             "http://localhost:8080/v2/spécificCharacterMerchant/testconnection?aap=noot&mies=geen%20noot")
         data_to_sign = self.authenticator.to_data_to_sign("POST", url, headers)
 
-        self.assertIn("/v2/spécificCharacterMerchant/testconnection?aap=noot&mies=geen%20noot\n", data_to_sign)
+        self.assertIn("/v2/spécificCharacterMerchant/testconnection?aap=noot&mies=geen noot\n", data_to_sign)
 
     def test_CreatingDataToSign_NoXgcsHeaders_ExcludeNonXgcsHeaders(self):
         headers = [
@@ -269,6 +272,54 @@ class V1HmacAuthenticatorTest(unittest.TestCase):
         signature = authenticator.create_authentication_signature(data_to_sign)
 
         self.assertEqual("miC7b0pEJ9Hx5yc4ouC54UoHwAhuPEdkwAN6NALo+Ow=", signature)
+
+    _CANONICAL_RESOURCE_CASES = [
+        # (wire path and query, expected resource in the data to sign)
+        ("/v2/m/products?locale=a_b", "/v2/m/products?locale=a_b"),
+        ("/v2/m/products?locale=en%20GB", "/v2/m/products?locale=en GB"),
+        ("/v2/m/products?locale=en+GB", "/v2/m/products?locale=en+GB"),
+        ("/v2/m/products?locale=a%26b", "/v2/m/products?locale=a&b"),
+        ("/v2/m/products?locale=a%3Db", "/v2/m/products?locale=a=b"),
+        ("/v2/m/products?locale=a%23b", "/v2/m/products?locale=a#b"),
+        ("/v2/m/products?locale=a%3Fb", "/v2/m/products?locale=a?b"),
+        ("/v2/m/products?locale=a%2Bb", "/v2/m/products?locale=a+b"),
+        ("/v2/m/products?locale=%C3%A9", "/v2/m/products?locale=é"),
+        ("/v2/m/products?locale=%c3%a9", "/v2/m/products?locale=é"),
+        ("/v2/m/products?locale=%C3%a9", "/v2/m/products?locale=é"),
+        ("/v2/m/products?locale=%F0%9F%98%80", "/v2/m/products?locale=\U0001F600"),
+        ("/v2/m/products?locale=100%25", "/v2/m/products?locale=100%"),
+        ("/v2/m/products?locale=%2541", "/v2/m/products?locale=%41"),
+        ("/v2/m/products?locale=%7E", "/v2/m/products?locale=~"),
+        ("/v2/m/products?locale=%41", "/v2/m/products?locale=A"),
+        ("/v2/m/products?locale=a%2Fb", "/v2/m/products?locale=a%2Fb"),
+        ("/v2/m/products?locale=a%2fb", "/v2/m/products?locale=a%2fb"),
+        ("/v2/m/products?locale=a%zzb", "/v2/m/products?locale=a%zzb"),
+        ("/v2/m/products?locale=a&x%20y=1", "/v2/m/products?locale=a&x y=1"),
+        ("/v2/m/products?locale=x&countryCode=NL", "/v2/m/products?locale=x&countryCode=NL"),
+        ("/v2/m/payments/a%20b", "/v2/m/payments/a b"),
+        ("/v2/m/payments/%C3%A9", "/v2/m/payments/é"),
+    ]
+
+    def test_CreatingDataToSign_SpecialCharacters_SignTheDecodedResource(self):
+        for wire, expected_resource in self._CANONICAL_RESOURCE_CASES:
+            with self.subTest(wire=wire):
+                data_to_sign = self.authenticator.to_data_to_sign(
+                    "GET", urllib.parse.urlparse("http://localhost:8080" + wire), [DATE_HEADER])
+
+                self.assertTrue(data_to_sign.endswith(expected_resource + "\n"), data_to_sign)
+
+    def test_CreatingDataToSign_RequestBuiltByCommunicator_SignWhatThePlatformExpects(self):
+        # Goes through the real URI building of the communicator, so wire encoding and signing are tested together.
+        communicator = Communicator(
+            "http://localhost:8080", MagicMock(), self.authenticator, MagicMock(), MagicMock())
+        params = [RequestParam("locale", "en GB é & + / %"), RequestParam("x y", "1")]
+
+        uri = communicator._to_absolute_uri("/v2/m/products", params)
+        data_to_sign = self.authenticator.to_data_to_sign("GET", uri, [DATE_HEADER])
+
+        self.assertEqual(
+            "/v2/m/products?locale=en%20GB%20%C3%A9%20%26%20%2B%20/%20%25&x%20y=1", uri.path + "?" + uri.query)
+        self.assertTrue(data_to_sign.endswith("/v2/m/products?locale=en GB é & + / %&x y=1\n"), data_to_sign)
 
     def test_WorkingWithAuthorizationType_GettingSignatureString_ReturnV1HmacSignatureString(self):
         self.assertEqual("v1HMAC", AuthorizationType.V1HMAC)
